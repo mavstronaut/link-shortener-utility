@@ -9,6 +9,8 @@ the service is **never** in the message-send path, only in the click path.
 Authoritative design: **[SPEC.md](./SPEC.md)**. Decision log:
 **[DECISIONS.md](./DECISIONS.md)** (locked decisions + build notes B-1…B-12).
 Operator procedures: **[docs/RUNBOOK.md](./docs/RUNBOOK.md)**.
+Improvements for the next iteration: **[docs/ROADMAP.md](./docs/ROADMAP.md)**
+(F-1…F-3).
 
 > **Status:** application (steps 1–6) and IaC (step 7) complete and validated;
 > load-test script + docs (step 8) in place. No environment is deployed yet and

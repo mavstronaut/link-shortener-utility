@@ -36,6 +36,10 @@ Decision log for the branded short-link redirect service. Locked decisions carry
 
 **Q-5 (before prod, SMS use): carrier verification of the new link domain.** If links go out by SMS: (a) for US A2P 10DLC traffic, check the registered campaign with your messaging provider — campaign descriptions include sample messages, and if samples show URLs, the new short domain should be reflected there; (b) build domain reputation by registering the domain early; (c) during rollout step 4, verify delivery from real handsets on at least two carriers before enabling per-org rollout.
 
+## Future improvements
+
+Recorded after v1 in [docs/ROADMAP.md](./docs/ROADMAP.md): **F-1** click telemetry can be lost when Lambda freezes after returning (revisits §7 / B-7); **F-2** serve redirects at the edge with CloudFront Functions + KeyValueStore (revisits D-7, B-11, Q-7); **F-3** API Gateway IAM authorization in place of Auth0 for the single admin caller (revisits D-8, B-9, Q-2).
+
 ## Resolved
 
 - **Q-2 → D-8:** three Auth0 tenants; per-environment issuer/audience/JWKS configuration, no defaults.  
