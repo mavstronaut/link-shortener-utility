@@ -116,3 +116,7 @@ domain with an ACM certificate.
 
 `loadtest/k6-redirect-burst.js` — the §8 burst profile (5,000 clicks/60s across
 ≤10 slugs). **UAT only, never prod.** See `loadtest/README.md`.
+
+## License
+
+[MIT](./LICENSE)

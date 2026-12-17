@@ -2,6 +2,7 @@
   "name": "link-shortener",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "description": "Branded short-link redirect service (see SPEC.md)",
   "type": "module",
   "engines": {
