@@ -45,7 +45,7 @@ Redirect Lambda ──► DynamoDB table `short_links` (on-demand)
      └──► Structured click log (CloudWatch) / async counter update
 ```
 
-- **Runtime:** Node.js 20+ / TypeScript Lambda functions.  
+- **Runtime:** Node.js 22+ / TypeScript Lambda functions.  
 - **Storage:** DynamoDB, on-demand capacity (absorbs click bursts with no capacity planning; the working set is tiny).  
 - **IaC:** Terraform / OpenTofu. Keep configurations compatible with both (stay on the shared feature baseline; no post-fork-divergent features). Structure: one reusable service module \+ per-environment root configurations with `tfvars`; remote state per AWS account with state locking; `fmt`/`validate`/`plan` in CI, applies via the deploy pipeline.  
 - **Environments:** three — `uat` and `demo` deployed in the **non-prod AWS account** (separate state, separate domains/tables, namespaced resources), `prod` in the **prod account**. No resources shared across environments. All environment-specific values (domain, Auth0 tenant, allowlist, log retention) are input variables, never hardcoded.  

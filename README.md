@@ -33,7 +33,7 @@ API Gateway (HTTP API)  ──stage/route throttling (B-11: WAF at CloudFront, Q
                                              └► DynamoDB (table + 2 GSIs)
 ```
 
-- **Runtime:** Node.js 20 / TypeScript Lambdas (redirect kept dependency-light).
+- **Runtime:** Node.js 22 / TypeScript Lambdas (redirect kept dependency-light).
 - **Storage:** DynamoDB on-demand; table `shortlink-{env}-links` + `org_id-index`
   (per-org listing) + sparse `active-reuse-index` (exact-match reuse, B-5).
 - **Auth:** Auth0 machine-to-machine JWT on the admin API (issuer/audience/JWKS
