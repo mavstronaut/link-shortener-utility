@@ -1,0 +1,43 @@
+{
+  "name": "link-shortener",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Branded short-link redirect service (see SPEC.md)",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "bundle": "node scripts/bundle.mjs",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --check .",
+    "format:fix": "prettier --write .",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:integration": "vitest run --config vitest.integration.config.ts",
+    "audit": "npm audit --audit-level=high"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.15.0",
+    "@types/aws-lambda": "^8.10.162",
+    "@types/node": "^20.17.6",
+    "@vitest/coverage-v8": "^4.1.9",
+    "aws-sdk-client-mock": "^4.1.0",
+    "esbuild": "^0.25.12",
+    "eslint": "^9.15.0",
+    "eslint-config-prettier": "^9.1.0",
+    "prettier": "^3.3.3",
+    "typescript": "^5.6.3",
+    "typescript-eslint": "^8.15.0",
+    "vitest": "^4.1.9"
+  },
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "^3.1078.0",
+    "@aws-sdk/client-eventbridge": "^3.1078.0",
+    "@aws-sdk/lib-dynamodb": "^3.1078.0",
+    "jose": "^5.10.0"
+  }
+}

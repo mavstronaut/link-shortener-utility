@@ -1,0 +1,12 @@
+dist/
+coverage/
+node_modules/
+package-lock.json
+**/.terraform/**
+*.tfstate
+*.tfstate.*
+
+# Authored design documents — leave formatting as written
+SPEC.md
+DECISIONS.md
+AGENT_PROMPT.md
