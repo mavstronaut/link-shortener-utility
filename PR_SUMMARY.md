@@ -13,8 +13,8 @@ milestones, each with an adversarial review and a commit.
   collision retry, `(org_id, destination_url)` reuse via a **sparse GSI** (B-5),
   get, org-scoped list (validated cursor), disable, best-effort click counter.
 - **Redirect handler** (`src/handlers/redirect.ts`) — `GET/HEAD /{slug}` → 302 or
-  uniform 404; drops the short-link query string; fire-and-forget click counter +
-  EventBridge event; privacy-safe logging.
+  uniform 404; drops the short-link query string; best-effort click counter +
+  EventBridge event (awaited within a short budget, F-1); privacy-safe logging.
 - **Admin API** (`src/handlers/admin.ts`, `src/auth/jwt.ts`) — Auth0 M2M JWT
   (issuer/audience/exp/signature/scope), allowlist-enforced create with reuse,
   get, org-scoped list, disable; generic errors; `no-store`.

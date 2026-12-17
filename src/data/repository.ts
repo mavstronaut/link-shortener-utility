@@ -266,7 +266,7 @@ export function createLinkRepository(config: LinkRepositoryConfig): LinkReposito
     } catch (err) {
       // Best-effort (SPEC.md §7): a link deleted/expired out between read and
       // increment is expected and ignored. Unexpected errors propagate so the
-      // caller can log them (still fire-and-forget on the redirect hot path).
+      // caller can log them (best-effort, bounded wait on the redirect hot path).
       if (err instanceof ConditionalCheckFailedException) return;
       throw err;
     }

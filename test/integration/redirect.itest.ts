@@ -70,6 +70,9 @@ beforeAll(() => {
     publisher: createNoopPublisher(),
     logger: silentLogger,
     now: () => NOW,
+    // Generous budget so a cold DynamoDB Local never trips the timeout; the
+    // production default is much smaller (DEFAULT_TELEMETRY_BUDGET_MS).
+    telemetryBudgetMs: 5_000,
   });
 });
 
@@ -91,16 +94,12 @@ describe('redirect handler over DynamoDB Local', () => {
     expect(res.headers?.['Cache-Control']).toBe('private, max-age=60');
   });
 
-  it('eventually increments the click counter (best-effort)', async () => {
+  it('has incremented the click counter by the time the handler resolves', async () => {
     const slug = await seed('Seed0001');
     await handler(event(slug));
-    // Fire-and-forget: poll until the background UpdateItem lands.
-    let count = 0;
-    for (let i = 0; i < 20 && count < 1; i++) {
-      count = (await repo.get(slug))?.click_count ?? 0;
-      if (count < 1) await new Promise((r) => setTimeout(r, 50));
-    }
-    expect(count).toBe(1);
+    // Telemetry is awaited inside the invocation (bounded budget), so the
+    // UpdateItem has landed before the response is returned — no polling.
+    expect((await repo.get(slug))?.click_count).toBe(1);
   });
 
   it('404s a disabled link', async () => {

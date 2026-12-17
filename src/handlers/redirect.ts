@@ -9,8 +9,11 @@
  *  - No cookies. No query params read or forwarded — the short link's own query
  *    string is dropped, never merged into the destination.
  *  - HEAD is supported (same semantics, empty body). Other methods → 405.
- *  - Click counter + EventBridge event are best-effort and fire-and-forget: the
- *    response never waits on their durability (SPEC.md §7).
+ *  - Click counter + EventBridge event are best-effort: both run concurrently and
+ *    are awaited inside the invocation (Lambda freezes the environment once the
+ *    handler resolves), bounded by a short time budget so a slow dependency
+ *    never meaningfully delays the redirect. Failures and timeouts are logged
+ *    and never change the response (SPEC.md §7).
  *  - All error responses are generic; no internals leak (SPEC.md §6.4).
  *
  * This module is the pure, testable core. The Lambda entrypoint that wires real
@@ -36,7 +39,15 @@ export interface RedirectHandlerDeps {
   publisher: ClickEventPublisher;
   logger?: Logger;
   now?: () => Date;
+  /**
+   * Upper bound, in ms, on how long a redirect waits for click telemetry
+   * before returning anyway. Defaults to {@link DEFAULT_TELEMETRY_BUDGET_MS}.
+   */
+  telemetryBudgetMs?: number;
 }
+
+/** Default ceiling on how long a redirect waits for click telemetry (ms). */
+export const DEFAULT_TELEMETRY_BUDGET_MS = 50;
 
 const REDIRECT_CACHE_CONTROL = 'private, max-age=60';
 const NOT_FOUND_BODY =
@@ -94,6 +105,12 @@ function serverErrorResponse(withBody: boolean): APIGatewayProxyStructuredResult
 export function createRedirectHandler(deps: RedirectHandlerDeps) {
   const logger = deps.logger ?? createLogger({ service: 'shortlink' });
   const now = deps.now ?? (() => new Date());
+  const telemetryBudgetMs =
+    deps.telemetryBudgetMs !== undefined &&
+    Number.isFinite(deps.telemetryBudgetMs) &&
+    deps.telemetryBudgetMs >= 0
+      ? deps.telemetryBudgetMs
+      : DEFAULT_TELEMETRY_BUDGET_MS;
 
   return async function handler(
     event: APIGatewayProxyEventV2,
@@ -171,19 +188,40 @@ export function createRedirectHandler(deps: RedirectHandlerDeps) {
       return serverErrorResponse(withBody);
     }
 
-    // Fire-and-forget telemetry for matched links only (a match means a real
-    // link was clicked). NOT awaited — the response must not wait (§7). Each
-    // task swallows its own errors so telemetry can never affect the response.
+    // Telemetry for matched links only (a match means a real link was clicked).
+    // Both tasks start now and run concurrently; each swallows its own errors
+    // so telemetry can never affect the response (§7).
+    let telemetry: Promise<void> | undefined;
     if (emitTelemetry && orgId !== undefined) {
       const org = orgId;
-      fireAndForget(
-        () => deps.repo.incrementClickCount(slug),
-        (err) => logger.warn({ event: 'click_count_failed', slug, message: msg(err) }),
-      );
-      fireAndForget(
-        () =>
-          deps.publisher.publish({ slug, org_id: org, outcome, timestamp, ua_family: uaFamily }),
-        (err) => logger.warn({ event: 'click_event_failed', slug, message: msg(err) }),
+      telemetry = settleWithinBudget(
+        [
+          {
+            name: 'click_count',
+            run: () => deps.repo.incrementClickCount(slug),
+            onError: (err) => logger.warn({ event: 'click_count_failed', slug, message: msg(err) }),
+          },
+          {
+            name: 'click_event',
+            run: () =>
+              deps.publisher.publish({
+                slug,
+                org_id: org,
+                outcome,
+                timestamp,
+                ua_family: uaFamily,
+              }),
+            onError: (err) => logger.warn({ event: 'click_event_failed', slug, message: msg(err) }),
+          },
+        ],
+        telemetryBudgetMs,
+        (pending) =>
+          logger.warn({
+            event: 'click_telemetry_timeout',
+            slug,
+            budget_ms: telemetryBudgetMs,
+            pending,
+          }),
       );
     }
 
@@ -196,6 +234,12 @@ export function createRedirectHandler(deps: RedirectHandlerDeps) {
       ...(orgId !== undefined ? { org_id: orgId } : {}),
     });
 
+    // Await telemetry INSIDE the invocation: Lambda freezes the execution
+    // environment as soon as this promise resolves, so un-awaited work could be
+    // paused until the next invocation or lost. The wait is bounded by the
+    // budget, and settleWithinBudget never rejects.
+    if (telemetry) await telemetry;
+
     return response;
   };
 }
@@ -204,13 +248,51 @@ function msg(err: unknown): string {
   return err instanceof Error ? err.message : 'unknown error';
 }
 
+interface TelemetryTask {
+  name: string;
+  run: () => Promise<unknown>;
+  onError: (err: unknown) => void;
+}
+
 /**
- * Launch best-effort work without blocking the response. `Promise.resolve().then`
- * converts a SYNCHRONOUS throw inside `task` into a rejection, so a misbehaving
- * repository/publisher can never crash the request or discard the response (§7).
+ * Run best-effort tasks concurrently and wait for them to settle, but for no
+ * longer than `budgetMs`. Never rejects: each task's failure goes to its own
+ * `onError`, and if the budget runs out first `onTimeout` gets the names of the
+ * tasks still pending (they keep running; any later failure is still logged).
+ * `Promise.resolve().then(task)` converts a SYNCHRONOUS throw inside a task into
+ * a rejection, so a misbehaving repository/publisher can never crash the request
+ * or discard the response (§7). The timer is always cleared so it never holds
+ * the event loop open.
  */
-function fireAndForget(task: () => Promise<unknown>, onError: (err: unknown) => void): void {
-  void Promise.resolve().then(task).catch(onError);
+async function settleWithinBudget(
+  tasks: readonly TelemetryTask[],
+  budgetMs: number,
+  onTimeout: (pending: string[]) => void,
+): Promise<void> {
+  const pending = new Set(tasks.map((t) => t.name));
+  const settled = Promise.allSettled(
+    tasks.map((t) =>
+      Promise.resolve()
+        .then(t.run)
+        .catch(t.onError)
+        .finally(() => pending.delete(t.name)),
+    ),
+  ).then(() => 'settled' as const);
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timedOut = new Promise<'timeout'>((resolve) => {
+    timer = setTimeout(() => resolve('timeout'), budgetMs);
+  });
+
+  try {
+    if ((await Promise.race([settled, timedOut])) === 'timeout') {
+      onTimeout([...pending]);
+    }
+  } catch {
+    // Only reachable if onTimeout itself throws; telemetry must never surface.
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /**

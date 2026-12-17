@@ -2,15 +2,20 @@
 
 v1 (steps 1–8) is complete and validated but has never been deployed. A later
 review found the items below. They are recorded here so whoever picks the
-project up next starts from them; none is implemented yet. Numbering is `F-n`
+project up next starts from them. Only an interim fix for F-1 is implemented so
+far; everything else is still open. Numbering is `F-n`
 to keep it separate from the locked decisions (`D-n`), open questions (`Q-n`)
 and build notes (`B-n`) in [DECISIONS.md](../DECISIONS.md).
 
-## F-1. Click telemetry can be lost after the redirect returns (fix first)
+## F-1. Click telemetry can be lost after the redirect returns (interim fix in)
 
-**What happens today.** `src/handlers/redirect.ts` starts the `click_count`
-`UpdateItem` and the EventBridge `link.clicked` publish with `fireAndForget()`
-and returns the 302 without awaiting them (SPEC §7, B-7). In Lambda, the
+**Status.** Option 1 (bounded await) is implemented as an interim fix.
+Option 2 (log-derived telemetry) is still the preferred next step.
+
+**What happened before the fix.** `src/handlers/redirect.ts` started the
+`click_count` `UpdateItem` and the EventBridge `link.clicked` publish with
+`fireAndForget()` and returned the 302 without awaiting them (SPEC §7, B-7).
+In Lambda, the
 execution environment is frozen as soon as the handler's promise resolves.
 Work still pending at that point is paused: it resumes on the next invocation
 of that same environment, or never runs if the environment is reclaimed. The
@@ -21,11 +26,16 @@ the process.
 
 **Options.**
 
-1. _Await with a short budget._ `await Promise.allSettled([...])` raced
-   against a small timeout (tens of ms), so the response waits briefly and the
-   work finishes inside the invocation. Simple, keeps the current pipeline, adds
-   a little latency to every redirect.
-2. _Derive telemetry from the click log (preferred)._ The handler already writes
+1. _Await with a short budget (implemented, interim)._ `Promise.allSettled`
+   over both tasks, raced against a timeout (`telemetryBudgetMs`, default
+   50 ms, timer always cleared), so the response waits briefly and the work
+   finishes inside the invocation. Failures still log `click_count_failed` /
+   `click_event_failed`; a budget overrun logs `click_telemetry_timeout` with
+   the tasks still pending, and the response is returned unchanged. Keeps the
+   current pipeline but adds up to the budget in latency to every matched
+   redirect, and a task that overruns the budget can still be frozen
+   mid-flight, so the timeout warning is worth watching after deploy.
+2. _Derive telemetry from the click log (preferred next step)._ The handler already writes
    one structured JSON click log line per request, synchronously, with the same
    fields as the event. Drop the counter and EventBridge calls from the hot path
    and build counts and events from CloudWatch Logs (a subscription filter to a

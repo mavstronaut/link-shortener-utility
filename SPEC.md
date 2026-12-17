@@ -191,9 +191,9 @@ Click and admin logs are operational data and treated as sensitive:
 
 ## 7\. Click Counting & Analytics Events
 
-Best-effort, non-blocking: the redirect response must not wait on counter or event durability. After the response is formed:
+Best-effort, bounded: the redirect response must not meaningfully wait on counter or event durability. After the response is formed, the counter update and the event publish start concurrently and are awaited inside the invocation (Lambda freezes the execution environment once the handler returns, so un-awaited work can be paused or lost), raced against a short time budget (default 50 ms, `telemetryBudgetMs`). If the budget runs out the response is returned anyway and a `click_telemetry_timeout` warning is logged; failures are logged (`click_count_failed`, `click_event_failed`) and never change the response.
 
-- Increment `click_count` via fire-and-forget `UpdateItem` (ADD); failures logged, not surfaced.  
+- Increment `click_count` via `UpdateItem` (ADD); failures logged, not surfaced.  
 - Emit a click event to the environment's EventBridge bus: `source: "shortlink"`, `detail-type: "link.clicked"`, detail `{ slug, org_id, outcome, timestamp, ua_family }` — same privacy rules as logs (truncated/absent IP, no PII). Downstream analytics consume events instead of parsing logs.
 
 **Attribution note (important for analytics planning):** because links are shared per org, a click event tells you *someone in that org clicked, and when* — it cannot identify *which individual*. Per-individual attribution requires either (a) per-recipient unique slugs (a v2 option: one `PutItem` per recipient per notification — cheap and the keyspace supports it, but the sending system must mint N links per burst instead of 1), or (b) attribution at the destination: if the landing page is behind login, the application's own analytics identify the individual after the redirect, and this service stays simple. Option (b) is the recommended default.
